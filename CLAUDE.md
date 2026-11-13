@@ -109,8 +109,8 @@ Zeilennummern sind im JSON-String nutzlos):
 | Tabs / Split | `tabIdsFor`, `PANEB_TABS`, `paneTabIds`, `setPaneTab`, `drawPane` |
 | 3D (3Dmol) | `buildViewer`, `refreshMolecule`, `_computeOrient`, `_styleMolecule`, `_renderPhase`, `_hbonds` |
 | 3D-Bühne & Druckfarben | `_viewerBg`, `_viewerLight`, `_forLight`, `_applyViewStyle`, `_inkOverride`, `darkViewer` |
-| Auslenkung & Phase | `_drawArrows`, `ARROW_MAX`, `_arrowStartOffset`, `_drawPhaseMarks`, `PHASE_MIN_AMP`, `_phaseColors`, `view3d.phase` |
-| Bild-Export | `_dataUriToBlob`, `_savePngUri`, `exportPng`, `_getOffscreen`, `export3d.transparent` |
+| Auslenkung & Phase | `_drawArrows`, `ARROW_MAX`, `_arrowStartOffset`, `_phaseFor`, `_bondFamily`, `_diatomicOf`, `_drawPhaseMarks`, `_phaseLegendVals`, `onPhaseAnchor`, `PHASE_MIN_AMP`, `_phaseColors`, `view3d.phase`/`phaseValues`/`phaseAll`/`phaseAnchor` |
+| Bild-Export | `_dataUriToBlob`, `_savePngUri`, `exportPng`, `_getOffscreen`, `_expLabelScale`, `_exportKeySpec`, `_composeKey`, `buildPhaseCsv`, `exportPhaseCsv`, `export3d.transparent`/`legend`/`labelScale` |
 | 3D Overlay (Compare→Structures) | `buildOverlayViewer`, `_addOverlayModel`, `refreshOverlay`, `overlayPair` |
 | Canvas-Plots | `drawSpectrum`, `drawDelta`, `drawCross`, `drawPR`, `drawCompare`, `drawOptChart`, `drawScanProfile`, `drawOrbitalDiagram`, `drawEnergyChart`, `drawCmpContext` |
 | Observation Frames | `setObsFrames`, `commitObsFrame`, `effDeltaWindow`, `obsFreqAt` |
@@ -140,8 +140,8 @@ kompletter Farbsatz:
 * `_applyViewStyle(v3)` schaltet 3Dmols `setViewStyle({style:"outline"})` ein. Ohne
   Kontur laufen helle Kugeln auf Weiß ineinander; auf der dunklen Bühne bleibt sie aus.
 * Dimmen kehrt sich um (`DIM`/`HIDE` werden hell), Atomlabels werden weiß mit dunkler
-  Schrift und dünnem Rand, Auslenkungspfeile und H-Brücken nehmen `accDeep` statt
-  `accBright`.
+  Schrift und dünnem Rand, H-Brücken nehmen `accDeep` statt `accBright`.
+  Auslenkungspfeile sind fast schwarz (hell) bzw. fast weiß (dunkel), s. u.
 
 ⚠️ Die Farben stecken im Modell-Style, nicht in einem Overlay: nach einem Themenwechsel
 muss neu gestylt werden (`applyTheme` setzt alle `_sig`-Caches zurück und ruft
@@ -157,7 +157,8 @@ Viewer in der eingestellten Exportgröße, nicht über die Bildschirmfläche.
 ### Auslenkungsvektoren und Phasenmarken
 
 Beides zeichnet in **eine** Richtung: eine gedruckte Abbildung kann nicht animiert sein,
-muss aber dasselbe zeigen wie die Animation.
+muss aber dasselbe zeigen wie die Animation. Ziel ist eine Abbildung, die ohne die App
+nachvollziehbar ist — deshalb die Legende im Export und die Phasen-CSV als Zahlenbeleg.
 
 * **Pfeile.** Vorher: `amp · 3.2 · d`, beginnend im Atommittelpunkt. Bei einer
   C-O-Streckschwingung ist das ein ~0.1 Å langer Pfeil in einer ~0.4 Å großen Kugel —
@@ -165,28 +166,65 @@ muss aber dasselbe zeigen wie die Animation.
   **größte Auslenkung der Mode** normiert (`ARROW_MAX = 1.45 Å`, der Amplitudenregler
   skaliert weiter), und der Pfeil startet auf der Kugeloberfläche
   (`_arrowStartOffset ≈ 0.6·r_cov`). Unter `ARROW_MIN_REL = 0.12` der Maximalauslenkung
-  kein Pfeil — das wären sonst nur Wasserstoffe im Rauschen. Farbe ist bewusst **nicht**
-  der Akzent: der ist auf heller Bühne ein dunkles Orange und Fe ist `#E06633`.
-  Die Pfeile hängen nicht mehr an `playing`; im Standbild sind sie das Einzige, was
-  die Bewegung noch zeigt.
-* **Phasenmarken** (`view3d.phase`). Je Bindung eine Hülse, eingefärbt nach dem
-  Vorzeichen der Streckkoordinate `q = ê·(d_i − d_j)` aus `GaussianAnalyzer.bondPhases`
-  — warm = Bindung verlängert sich bei t = 0, kalt = sie verkürzt sich, Dicke nach |q|.
-  Das ±-Zeichen an der Bindungsmitte trägt dieselbe Information in Graustufen.
+  kein Pfeil — das wären sonst nur Wasserstoffe im Rauschen. Die Pfeile hängen nicht an
+  `playing`; im Standbild sind sie das Einzige, was die Bewegung noch zeigt.
+  Farbe: fast schwarz auf Weiß, fast weiß auf Dunkel (Lehrbuchkonvention) — weder der
+  Akzent (dunkles Orange neben Fe `#E06633`) noch ein Farbton der Phasenmarken.
+  ⚠️ **Pfeile und Marken müssen dieselbe Halbschwingung zeigen.** Die Pfeile werden mit
+  `bondPhases().flip` multipliziert. Ohne das saß bei jeder Mode, deren stärkste Bindung
+  roh negativ herauskam (rund die Hälfte), eine „+ verlängert"-Marke neben Pfeilen, die
+  genau diese Bindung sichtbar stauchen. Dasselbe gilt für die GIF-Frames (`_renderPhase`
+  lenkt mit `flip` aus, Marken und Pfeile wandern mit der ausgelenkten Geometrie).
+* **Phasenmarken** (`view3d.phase`). Je markierter Bindung ein gefüllter Chip an der
+  Bindungsmitte (`+`/`−`, mit `phaseValues` der Zahlenwert `rel`, z. B. `−0.87`) und eine
+  Hülse in derselben Farbe, Dicke nach |q|. Grundlage ist die Streckkoordinate
+  `q = ê·(d_i − d_j)` aus `GaussianAnalyzer.bondPhases`.
+  * **Farben magenta/grün, nicht rot/blau.** Rot und Blau sind die CPK-Farben von O und N,
+    also genau der Atome an den Enden der markierten C-O/C-N-Bindungen — die Hülse lief in
+    ihr Atom hinein. Und das alte Paar lag bei L* 45 vs. 40: im Graustufendruck waren + und −
+    dasselbe Grau. Jetzt ΔL* ≈ 28, und die Chips kehren zusätzlich die Schrift um (weiß auf
+    dunklem Magenta, schwarz auf hellem Grün). Magenta–grün ist die farbsehschwäche-sichere
+    Variante von rot–grün. Labels sind `alignment: "center"` — 3Dmols Default `topLeft`
+    hatte jedes Zeichen neben statt auf seine Bindung gesetzt.
+  * **Umfang** (`_phaseFor`, die *eine* Stelle, die 3D, Legende, Exportlegende und CSV
+    füttert). Standard: nur die Familie der Bezugsbindung (`_bondFamily` = Elementpaar +
+    „liegt innerhalb eines zweiatomigen Liganden"; das trennt das Cyanid-C≡N vom Amin-C–N
+    der Brücke). Fe-C bewegt sich immer gegen sein C-O — das ist Kinematik, keine Aussage —
+    und verdoppelte die Zahl der Marken, bis das CO-gegen-CO-Muster unterging. Kaum
+    bewegte Familienmitglieder bekommen einen grauen **0**-Chip statt nichts: eine fehlende
+    Marke ist mehrdeutig (verdeckt? gefiltert? unbeteiligt?). `phaseAll` zeigt wie früher
+    jede Bindung über der Schwelle.
   ⚠️ **Zwei Normierungen, und die Verwechslung ist der Fehler.** `rel` ist auf die
-  stärkste Bindung *dieser Mode* normiert und erreicht immer 1 — gut für die Dicke,
+  stärkste Bindung *dieser Mode* normiert und erreicht immer 1 — gut für Dicke und Werte,
   unbrauchbar als Filter: eine reine Biegeschwingung bekäme damit ein voll
   ausgeschlagenes Vorzeichenmuster ohne Bedeutung (gemessen: 13 markierte Bindungen bei
   einer 30-cm⁻¹-Gerüstmode). `amp = |q| / max|d|` ist absolut: echte Streckschwingungen
   landen bei ≈1.7, Biegeschwingungen bei ≈0.1. Gefiltert wird deshalb über
-  `PHASE_MIN_AMP = 0.35`.
-  ⚠️ Das globale Vorzeichen einer Normalmode ist willkürlich (Gaussian druckt eine der
-  beiden Richtungen). `bondPhases` legt es fest: die Bindung mit dem größten |q| ist
-  positiv. Ohne diese Konvention wären zwei Abbildungen derselben Mode spiegelbar und
-  nicht vergleichbar; die Legende nennt die Ankerbindung deshalb im Bild.
-* Beides geht durch `_renderPhase` auch in den Export. 3Dmol bemisst Labels in
-  **Bildschirmpixeln**, deshalb bekommt der Exportpfad `cfg.scale = outW / baseW` —
-  sonst schrumpfen ±-Zeichen und Atomlabels bei 1920 px gegenüber dem Molekül.
+  `PHASE_MIN_AMP = 0.35`; liegt schon die stärkste Bindung darunter, gibt es gar keine
+  Marken und die Legende sagt „keine Streckschwingung".
+  ⚠️ **Das globale Vorzeichen einer Normalmode ist willkürlich** (Gaussian druckt eine der
+  beiden Richtungen). `bondPhases` legt es fest: Default ist die Bindung mit dem größten
+  |q| positiv. Über eine **Serie** (dieselbe Mode in PCM und SMD, in mehreren
+  Lösungsmitteln) reicht das nicht: sind zwei gegenläufige Bindungen fast gleich stark,
+  kann die stärkste wechseln und das ganze Muster kommt farbvertauscht heraus, ohne dass
+  sich physikalisch etwas geändert hätte. Dafür gibt es den fixierbaren Bezug
+  (`view3d.phaseAnchor = "i-j"`, 0-basiert; Atomnummern sind über die Logs eines Isomers
+  gleich). Er gilt nur, solange die Bindung wirklich teilnimmt (|q| ≥ 25 % der stärksten),
+  sonst Rückfall auf die stärkste plus Hinweis in der Legende (`pinMissed`).
+* **Export.** Alles geht durch `_renderPhase`. 3Dmol bemisst Labels in **Bildschirmpixeln**,
+  deshalb bekommt der Exportpfad `cfg.scale = outW / baseW · labelScale`. `labelScale`
+  (1×/1.5×/2× im Exportdialog) vergrößert nur Schrift und Chips, nie das Molekül: auf dem
+  Bildschirm sind sie für den Monitor bemessen, eine 8 cm breit gedruckte Abbildung braucht
+  1.5–2×. **`export3d.legend`** hängt einen Streifen **unter** das Bild (nie darüber, er
+  kann also kein Atom verdecken): Modennummer, Frequenz, Charakter und bei Phase den
+  Farbschlüssel samt Bezugsbindung. Die Farben werden in `_exportKeySpec` **synchron**
+  aufgelöst, solange `_inkOverride` noch die Druckfarben hält; erst das Zeichnen
+  (`_composeKey`, Bild-Decode) ist asynchron.
+* **Phasen-CSV** (`±CSV` im Exportdialog, `buildPhaseCsv`): eine Zeile je Mode, deren
+  Bezugsbindung in einem zweiatomigen Liganden liegt; Spalten `mode, band_id, freq_harm,
+  freq_anharm, character, anchor, anchor_pinned`, dann je Ligandenbindung `q_C13-O14` usw.
+  mit `rel` (3 Nachkommastellen) unter **derselben** Vorzeichenregel wie das Bild. Fehlende
+  Werte leer, wie bei den anderen CSVs.
 
 ### Persistenz
 
@@ -317,6 +355,13 @@ manuell im Browser:
    winzige synthetische Logs (Input-Orientation-Block, ein Harmonic-Block,
    SCRF-Echo, `Normal termination`) reichen aus, um `analyzeLog` zu
    befriedigen, und laufen in Sekunden.
+   Für die Phasenansicht reicht das nicht — dort braucht es physikalisch sinnvolle
+   Auslenkungen. Ein kleines Valenzkraftfeld (Bindungsfedern, schwaches elastisches Netz,
+   Cotton-Kraihanzel-Kopplung zwischen den C-O-Streckungen) über ein Fe₂(CO)₄(CN)₂-
+   Dithiolatgerüst, diagonalisiert und als Harmonic-Block geschrieben, liefert dieselben
+   vier CO-Muster wie die echten Logs (alle in Phase / Fe1 gegen Fe2 / lokal gegenläufig
+   an Fe1 bzw. Fe2, das jeweils andere Paar unbeteiligt) und Moden mit `flip = −1` —
+   genau der Fall, an dem Pfeile und Marken auseinanderliefen.
    ⚠ Die Auswahl in `compare.sel` ist **opt-out** (`sel[id] !== false`) — wer
    sie programmatisch setzt, muss die Map vollständig schreiben
    (`_setCompareSel`), sonst bleiben ungenannte Logs ausgewählt.
@@ -454,7 +499,7 @@ Serien-Merge in der UI).
 | Funktion | Ein | Aus |
 |---|---|---|
 | `compositionVector(mode, opts)` | Mode | `{typkey: anteil}` (0–1); D wird auf H normalisiert, außer `opts.normalizeIsotopes === false` |
-| `bondPhases(analysis, dispMode)` | `{coords, bonds}` + `mode.disp` | `{list:[{i, j, q, r, rel, amp}], max, dmax, ref, flipped}`. `q = ê_ij·(d_i − d_j)` = die Streckkoordinate, **vorzeichenbehaftet**: q > 0 heißt „Bindung verlängert sich bei t = 0". Genau dieses Vorzeichenmuster *ist* Gleich-/Gegenphasigkeit. `rel` = auf die stärkste Bindung der Mode normiert (Dicke), `amp` = auf die größte Atomauslenkung normiert (Filter, s. o.). Konvention: stärkste Bindung positiv |
+| `bondPhases(analysis, dispMode, opts)` | `{coords, bonds}` + `mode.disp`; `opts.anchor = [i, j]` optional | `{list:[{i, j, q, r, rel, amp}], max, dmax, ref, strongest, flip, flipped, pinned, pinMissed}`. `q = ê_ij·(d_i − d_j)` = die Streckkoordinate, **vorzeichenbehaftet** und schon mit `flip` multipliziert: q > 0 heißt „Bindung verlängert sich in der gezeigten Halbschwingung". Genau dieses Vorzeichenmuster *ist* Gleich-/Gegenphasigkeit. `rel` = auf die stärkste Bindung der Mode normiert (Dicke, Werte), `amp` = auf die größte Atomauslenkung normiert (Filter, s. o.). Konvention: stärkste Bindung positiv, oder `opts.anchor`, solange diese Bindung ≥ 25 % der stärksten erreicht (sonst `pinMissed`). `ref` = tatsächlicher Bezug, `strongest` = stärkste Bindung. **Wer zur Mode etwas anderes zeichnet (Pfeile, ausgelenkte Geometrie), muss `disp` mit `flip` multiplizieren** |
 | `modeSimilarity(ma, mb, opts)` | zwei Modes | Score in [0,1]: `wComp·cos + wFreq·gauss(Δν) + wSpec·δ_label`, Defaults `0.62 / 0.23 / 0.15`, `freqSigma = 130` |
 | `matchMode(mode, candidates, opts)` | | `{mode, score, index}` oder `null` unter `minScore` (Default 0.35) |
 | `matchModes(modesA, modesB, opts)` | | `[{a, b\|null, score}]` in A-Reihenfolge; greedy nach Score, `oneToOne` Default `true` |
