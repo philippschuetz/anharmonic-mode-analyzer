@@ -18,7 +18,7 @@ npm-, bundler- oder Transpiler-Schritt: die Datei *ist* das Artefakt.
 
 ### Aufbau der Datei
 
-`src/index.html` hat exakt 400 Zeilen und vier Abschnitte:
+`src/index.html` hat rund 400 Zeilen (aktuell 399) und vier Abschnitte:
 
 | Abschnitt | Zeile (aktuell) | Inhalt |
 |---|---|---|
@@ -38,10 +38,12 @@ Eingebettete Assets (alle gzip+base64 im Manifest, keine externen Requests):
 | `gif-encoder.js` | 6 KB | `window.AMGif`, dependency-freier GIF89a/LZW-Encoder für Animations-Export |
 | Recharts 2.15.4 (UMD) + prop-types | 493 KB | Diagrammbibliothek, **nur** für den Trends-Tab; wird erst beim Öffnen geladen |
 | `trend-plot.js` | 43 KB | `window.AMTrendPlot` — React-Komponente des Trends-Tabs |
+| `demo-logs.js` | je nach Beispielen | `window.AMA_DEMOS` — Logtexte der Beispiele auf der Startseite; lazy, erst beim Klick auf ein Beispiel (`ASSET_DEMOS`, geschrieben von `tools/embed-demos.py`) |
 
 React wird über `window.__resources` auf die Blob-URL umgebogen (`cdn.ts` im
-dc-runtime). Die unpkg-URLs im CSP-Header sind reiner Fallback für gehostete
-Deployments — im ausgelieferten Zustand wird kein CDN kontaktiert.
+dc-runtime). Seit v1.1.0 erlaubt der CSP **keinen** externen Ursprung mehr (der frühere
+unpkg-Fallback ist entfernt, `frame-ancestors` ebenfalls — in einem `<meta>`-CSP wird es
+ignoriert und erzeugte nur einen Konsolenfehler).
 
 **Kein JSX, kein Babel.** Der App-Code wird vom dc-runtime per `new Function`
 ausgewertet (`evalDcLogic`). Babel würde nur bei JSX-`x-import` nachgeladen —
@@ -51,23 +53,24 @@ und zwar von unpkg. Also: kein JSX einführen.
 
 ```
 src/index.html          ← die App (Single-File-Bundle). Das ist das Produkt.
-src/gaussian-parser.js  ← VERALTETER Extrakt, wird zur Laufzeit NICHT geladen (s. u.)
-src/support.js          ← VERALTETER Extrakt des dc-runtime, ebenfalls tot
-src/gif-encoder.js      ← identisch zum eingebetteten Asset
+src/gif-encoder.js      ← Kopie des eingebetteten Assets, wird NICHT geladen
+demos/                  ← Beispielrechnungen (öffentlich!) + demos.json; eingebettet per tools/embed-demos.py
+tools/bundle.py         ← entpacken/einpacken (§4)
+tools/embed-demos.py    ← demos/ → Katalog im Template + Asset `demo-logs.js`
+tools/trim-log.js       ← Gaussian-Log für ein Beispiel kürzen, mit Gleichheitsprüfung
+tests/                  ← Tests (§5), synthetische Fixtures, run-all.sh
+README.md, CHANGELOG.md, CITATION.cff, LICENSE, THIRD_PARTY_NOTICES.md
 Dockerfile              ← busybox httpd, serviert src/ auf :8080
-.github/workflows/build.yml ← baut/pusht das Docker-Image nach ghcr.io
+.github/workflows/build.yml   ← baut/pusht das Docker-Image nach ghcr.io
+.github/workflows/release.yml ← hängt src/index.html bei einem Tag v* als AMA-vX.Y.Z.html an ein Release
 ```
 
-`build.yml` ist **kein App-Build**: es verpackt `src/` nur in ein Container-Image.
-Die HTML-Datei wird dabei unverändert kopiert.
+`build.yml` und `release.yml` sind **kein App-Build**: sie kopieren `src/index.html`
+unverändert (ins Container-Image bzw. an ein GitHub-Release).
 
-⚠️ **Die losen `src/*.js` sind Kopien, keine Quellen.** `index.html` lädt
-ausschließlich seine eigenen eingebetteten Assets. `src/gaussian-parser.js`
-(689 Zeilen) hinkt der eingebetteten Version (1134 Zeilen) hinterher — u. a.
-fehlen dort `parseArchiveGeometry`, `parseOptimization`/`parseScan`-Exporte und
-die Bridging-Logik. `src/support.js` ist ebenfalls älter. Änderungen an diesen
-Dateien haben **null Wirkung** auf die App. Wer den Parser ändert, muss das
-Asset im Manifest ändern (Rezept in §4).
+⚠️ `src/index.html` lädt ausschließlich seine eigenen eingebetteten Assets. Die früheren
+toten Extrakte `src/gaussian-parser.js`/`src/support.js` sind in v1.1.0 gelöscht worden;
+wer den Parser ändert, ändert das Asset im Manifest (Rezept in §4).
 
 ---
 
@@ -102,7 +105,12 @@ Zeilennummern sind im JSON-String nutzlos):
 | Metadaten-Tagging | `_deriveMeta`, `_metaFor`, `_metaRe`, `_canonSolvent`, `_canonModel`, `_metaConflictText`, `SOLVENT_ALIASES`, `META_PATTERN_DEFAULT` |
 | Grid-Ansicht | `_gridData`, `_cellKey`, `gridCellClick`, `_setCompareSel`, `_selectedIds`, `setGridModel` |
 | Resonanzen | `_resonanceTable`, `_bandKeyMaps`, `_resLogs`, `_resFreq`, `RES_TYPE_ORDER` |
-| Band-IDs | `_bandRegistry`, `_assignFamily`, `_seedBandIds`, `_refLogFor`, `_isomerGroups`, `_bandIdFor`, `_bandIdForAnh`, `_bandReviewRows`, `setBandOverride`, `renameBand` |
+| Band-IDs | `_bandRegistry`, `_assignFamily`, `_seedBandIds`, `_refLogFor`, `_isomerGroups`, `_bandIdFor`, `_bandIdForAnh`, `_bandReviewRows`, `setBandOverride`, `renameBand`, `_bandFamily`, `_isLigandStretch` |
+| Serienoption | `seriesTools` (Preference), `setSeriesTools`, `onSeriesTools`, `notice`/`dismissNotice` |
+| Isomer aus der Struktur | `_structureGroups`, `STRUCT_RMSD_MAX`, `_methodLabel`, `setIsomerName`, `meta.isoOverride` |
+| Einstieg & Hilfe | `_explainLoadError`, `helpTab`, `openHelpStart`, `helpStart`/`helpGlossary` (i18n-Arrays) |
+| Beispiele | `DEMOS` (Zeile `// @demo-catalog`), `ASSET_DEMOS`, `loadDemo`, `_demoCards`, `log.demo` |
+| Release & Zitieren | `APP_VERSION`, `CONTACT_EMAIL`, `THIRD_PARTY_TEXT`, `methodsText`, `copyMethods` |
 | Frequenzfenster | `_stretchFamilies`, `_autoBandWindow`, `_bandWindow`, `_bandsOutsideWindow`, `effDeltaWindow`, `onWinNum`, `onWinAuto` |
 | Sessions | `_serializeSession`, `_applySession`, `saveSession`, `loadSession`, `_openDB` |
 | Gruppen & Serien | `createGroupFromLog`, `_buildSeriesAnalysis`, `_buildSeriesOpt`, `_refreshSeriesSuggestion`, `_seriesIssues` |
@@ -226,6 +234,75 @@ nachvollziehbar ist — deshalb die Legende im Export und die Phasen-CSV als Zah
   mit `rel` (3 Nachkommastellen) unter **derselben** Vorzeichenregel wie das Bild. Fehlende
   Werte leer, wie bei den anderen CSVs.
 
+### Serienvergleich: Option, Isomer-Erkennung, Methoden
+
+Grid, CSV-Gesamtexport, Trends-Tab, Banden-IDs und Compare → Zuordnungen/Resonanzen sind
+seit v1.1.0 **opt-in** (Preference `seriesTools`, Standard aus; Einstellungen →
+„Serien- & Lösungsmittelvergleich“). Für jemanden, der AMA zum ersten Mal öffnet, sind
+diese Ansichten Rauschen.
+
+* **Ausschalten blendet nur aus.** `meta`, `bands` und `_trendView` werden weiter
+  gerechnet und gespeichert. `_bandIdFor` liefert ohne Option `null`; alle
+  Anzeigeflächen gehen über diesen Lookup.
+* **Sitzungen schalten die Option selbst ein**, wenn sie sie benutzt haben: Feld
+  `seriesTools` im Payload. Ältere Payloads haben das Feld nicht, dort wird es aus
+  `trendView`, `meta.grid`, Band-Overrides, `tab === "trends"` oder
+  `compare.view ∈ {bands, res}` geschlossen. Gemeldet wird das über die Hinweisleiste
+  (`notice`).
+* **Isomer ohne Dateinamenschema** (`_structureGroups`): Zwei Logs gelten als dieselbe
+  Struktur, wenn Atomreihenfolge und Bindungsliste identisch sind (`topologyKey`) **und**
+  die Geometrien nach optimaler Überlagerung höchstens `STRUCT_RMSD_MAX = 0.30 Å` RMSD
+  auseinanderliegen (`structureRmsd`, Horn-Quaternionen). Ein Lösungsmittelwechsel bewegt
+  eine Geometrie um 0.01–0.05 Å; ein Lageisomer (CN apikal ↔ basal) liegt bei ~1.5 Å.
+  Gruppen heißen automatisch A, B, …
+  ⚠️ Der Bindungsgraph allein reicht **nicht**: Lageisomere haben denselben Graphen, und
+  ein falsches Zusammenlegen würde die Bandzuordnung über verschiedene Moleküle hinweg
+  rechnen. Lieber zu viel trennen (sichtbar, per Umbenennen behebbar) als still vermischen.
+* **Rangfolge:** von Hand gesetzt (`meta.isoOverride[logId]`, Chip-Menü
+  „Isomer festlegen…“, gilt für die ganze Strukturgruppe) > Dateiname > Struktur. Trägt
+  dieselbe Isomernummer im Dateinamen zwei verschiedene Strukturen, zeigt der Chip ⚠
+  (`metaConflictIsomer`).
+* **Mehrere Rechenmethoden:** Unterscheiden sich die geladenen Logs in
+  Funktional/Basis (`_methodLabel` aus `theoryArchive`/`basisArchive`), wird die Methode
+  an das **Isomer** gehängt („A · BP86/Gen“), auch an einen von Hand gesetzten Namen.
+  ⚠️ Nicht an das Modell: GAS ist die *eine* gemeinsame Referenzspalte von Grid und Trends,
+  ein „BP86 · GAS“ würde diesen Mechanismus brechen.
+
+### Beispiele, Einstieg, Release
+
+* **Beispiele** (`DEMOS`, `loadDemo`): Der Katalog (Titel, Beschreibung, Dateinamen,
+  `series`) steht im Template auf der Zeile `// @demo-catalog`. Die Logtexte liegen im
+  Asset `demo-logs.js` (fester UUID `ASSET_DEMOS`, lazy wie Recharts, kein `fetch`).
+  Beides schreibt `tools/embed-demos.py` aus `demos/`. Demo-Logs tragen `log.demo` (Badge
+  am Chip, in der Sitzung gespeichert); ein Serienbeispiel schaltet `seriesTools` ein.
+  ⚠️ **Stand jetzt sind die Beispiele Platzhalter:** synthetische Kraftfeld-Logs
+  (`tests/mkfix.py`), keine DFT-Rechnungen. Sie werden durch echte, mit
+  `tools/trim-log.js` gekürzte `freq=anharm`-Logs ersetzt; `demos/demos.json` sagt das in
+  `_note`.
+* **`tools/trim-log.js`** kürzt nach einer Ausschlussliste. Jede Regel wird einzeln gegen
+  `analyzeLog` (mit dem Parser aus `src/index.html`) geprüft und nur behalten, wenn das
+  Ergebnis bitgleich bleibt; das Gesamtergebnis wird noch einmal geprüft, sonst wird nichts
+  geschrieben. `--stats` zeigt, welche Abschnitte eines echten Logs den Platz belegen. Die
+  Regeln sind ohne echten VPT2-Log entstanden und am ersten echten Beispiel nachzuschärfen.
+* **Einstieg:** Die Startseite erklärt das Programm. Das „?“-Overlay hat die Reiter
+  „Erste Schritte“, „Glossar“ und „Tastaturkürzel“; die Inhalte sind die i18n-Arrays
+  `helpStart` und `helpGlossary`. Beim Erststart folgt die Sprache `navigator.language`.
+  `_explainLoadError` übersetzt Parserfehler in Handlungsanweisungen (ORCA/Q-Chem/NWChem,
+  Binärdatei, `HPModes`, Error termination, abgeschnitten, leer). Fehlt WebGL oder ist das
+  Fenster unter 900 px breit, erscheint ein Hinweis.
+* **Release:**
+  * `APP_VERSION` steht an *einer* Stelle: About, Sitzung (`appVersion`, additiv —
+    `version: 2` bleibt), `metadata.csv` (`ama_version`), Legendenstreifen exportierter
+    Bilder.
+  * `methodsText()` baut aus den aktuellen `params` einen Absatz für den Methodenteil
+    (Einstellungen → Methodenangaben).
+  * `CONTACT_EMAIL` ist leer, solange niemand eine Adresse festgelegt hat; dann verweist
+    der Herausgeberblock auf die AG-Website. Es gibt **keine Platzhaltertexte** in der
+    ausgelieferten Datei.
+  * `THIRD_PARTY_TEXT` = `THIRD_PARTY_NOTICES.md`, beides muss übereinstimmen. Die
+    Lizenzen von 3Dmol.js (BSD-3), React, Recharts und dem, was Recharts mitbündelt
+    (lodash, d3-*: ISC), verlangen, dass die Hinweise jede Kopie begleiten.
+
 ### Persistenz
 
 * `localStorage["amaPrefs"]` — nur Preferences (Sprache, Akzent, Appearance,
@@ -245,7 +322,7 @@ nachvollziehbar ist — deshalb die Legende im Export und die Phasen-CSV als Zah
    `.github/workflows/build.yml` darf weiterhin nur das Docker-Image bauen.
 3. **Keine externen Requests zur Laufzeit.** Kein `fetch` auf http(s), kein
    XHR, kein WebSocket, keine Web-Fonts, keine CDN-Scripts, kein Telemetrie-
-   Ping. Aktueller Stand: der App-Code enthält **gar kein** `fetch` mehr; der
+   Ping. Der CSP erlaubt keinen externen Ursprung. Aktueller Stand: der App-Code enthält **gar kein** `fetch` mehr; der
    einzige Aufruf steht im Loader und holt eine `blob:`-URL. `data:`-URIs aus
    `v3.pngURI()` werden mit `_dataUriToBlob` (atob) umgewandelt — `fetch()` ging
    dafür nicht, weil `connect-src 'self'` im eigenen CSP `data:` blockt und der
@@ -317,6 +394,16 @@ zum Original (Template: `ensure_ascii=False`, Default-Separatoren; Manifest:
 `ensure_ascii=False`, kompakte Separatoren). Das gzip-Blob muss **nicht**
 byte-identisch sein, nur gültig.
 
+Dasselbe als Werkzeug: `python3 tools/bundle.py unpack` legt `template.html`, Parser,
+`trend-plot.js` und ggf. `demo-logs.js` nach `.ama-work/` (git-ignoriert);
+`python3 tools/bundle.py pack` schreibt sie zurück. Ein unveränderter Durchlauf ist
+byte-identisch (geprüft).
+
+⚠️ **Markup-Bilanz prüfen** (`python3 tests/markup.test.py`). Ein nicht geschlossenes
+`<sc-if>` wirft keinen Fehler, sondern zerlegt still das Layout (gesehen: 7750 px hohe
+3D-Fläche, Serifenschrift). Typische Ursache: beim Ersetzen eines Blocks per
+Textsuche trifft `</sc-if>` das *innere* schließende Tag.
+
 Nach jeder Änderung: Datei im Browser öffnen und die Konsole prüfen — der
 Loader schreibt Fehler sowohl in die Konsole als auch in ein rotes Overlay
 unten im Bild.
@@ -325,8 +412,27 @@ unten im Bild.
 
 ## 5. Testen
 
-Es gibt keine automatisierten Tests und kein Test-Framework. Getestet wird
-manuell im Browser:
+**Automatisiert:** `tests/run-all.sh`. Kein Framework und kein npm: Node, Python und die
+Playwright-Installation der Umgebung (`PLAYWRIGHT=/pfad/zu/playwright`, falls nicht im
+Modulpfad). Ausgaben landen in `$TMPDIR/ama-tests`.
+
+| Test | prüft |
+|---|---|
+| `markup.test.py` | `<sc-if>`/`<sc-for>`/`<div>`/… im Template geschlossen |
+| `phase.test.js` | `bondPhases`: Vorzeichenregel, `flip`, Pin, die vier CO-Muster, Filter |
+| `trim.test.js` | `tools/trim-log.js` kürzt, Analyse bleibt bitgleich, schädliche Kürzung fällt auf |
+| `smoke.browser.js` | alle Tabs ohne Seitenfehler, Pfeile sichtbar (Pixeldifferenz), kein externer Request |
+| `phase.browser.js` | gezeichnete Pfeile vs. Marken, Familien/0-Chips, Pin, Druckfarben, PNG-Legende, ±CSV, GIF |
+| `series.browser.js` | Serienoption, Struktur-Isomere, Methodendimension, Sitzungsverhalten, Namenskonflikt |
+| `onboarding.browser.js` | Startseite, Hilfe, Sprache, Fehlermeldungen, Hinweis bei schmalem Fenster |
+| `release.browser.js` | Version, Methodenangaben + Zwischenablage, keine Platzhalter, Lizenztexte, CSP |
+| `demo.browser.js` | Beispiele: lazy geladen, Badge, Serienbeispiel schaltet ein, Sitzung |
+| `window.browser.js` | Amin-C–N der Brücke wird keine CN-Bande und zieht das Fenster nicht auf |
+
+Die Fixtures in `tests/fixtures/` sind **synthetisch** (`tests/mkfix.py`, Kraftfeld) und
+damit einzuchecken. Echte Forschungslogs bleiben in `testdata/` (ignoriert).
+
+Zusätzlich manuell im Browser:
 
 1. `src/index.html` direkt im Browser öffnen (Doppelklick oder
    `file:///…/src/index.html`). Alternativ, wenn ein echter Origin gebraucht
@@ -369,8 +475,9 @@ manuell im Browser:
    Öffnen darf **kein** Netzwerk-Request entstehen (Playwright: alle Requests
    außer `file:`/`blob:`/`data:` zählen); y-Größe, Sortierung, Modell-Umschalter
    und Isomer-Checkboxen dürfen nicht werfen.
-7. Band-IDs: Referenzwechsel muss alle Zuordnungen neu rechnen; ein Log ohne
-   Isomer-Tag darf keine IDs bekommen und muss in der Prüfansicht genannt werden;
+7. Band-IDs (nur mit `seriesTools`): Referenzwechsel muss alle Zuordnungen neu rechnen;
+   ein Log ohne Isomer — seit v1.1.0 selten, weil die Strukturgruppe einspringt — darf
+   keine IDs bekommen und muss in der Prüfansicht genannt werden;
    eine im Ziel-Log fehlende Bande muss eine **Lücke** erzeugen und darf den Rest
    des Blocks nicht verschieben (Regressionstest: eine CO-Bande aus dem Ziel-Log
    entfernen, die übrigen fünf müssen ihre Zuordnung behalten).
@@ -498,6 +605,8 @@ Serien-Merge in der UI).
 
 | Funktion | Ein | Aus |
 |---|---|---|
+| `topologyKey(atnums, bonds)` | | String aus Atomreihenfolge + sortierter Bindungsliste — Teil der Strukturidentität |
+| `structureRmsd(A, B)` | zwei Koordinatenlisten gleicher Atomreihenfolge | minimale RMSD nach optimaler Überlagerung (Horn, Jacobi-Eigenwerte 4×4); `Infinity` bei ungleicher Länge |
 | `compositionVector(mode, opts)` | Mode | `{typkey: anteil}` (0–1); D wird auf H normalisiert, außer `opts.normalizeIsotopes === false` |
 | `bondPhases(analysis, dispMode, opts)` | `{coords, bonds}` + `mode.disp`; `opts.anchor = [i, j]` optional | `{list:[{i, j, q, r, rel, amp}], max, dmax, ref, strongest, flip, flipped, pinned, pinMissed}`. `q = ê_ij·(d_i − d_j)` = die Streckkoordinate, **vorzeichenbehaftet** und schon mit `flip` multipliziert: q > 0 heißt „Bindung verlängert sich in der gezeigten Halbschwingung". Genau dieses Vorzeichenmuster *ist* Gleich-/Gegenphasigkeit. `rel` = auf die stärkste Bindung der Mode normiert (Dicke, Werte), `amp` = auf die größte Atomauslenkung normiert (Filter, s. o.). Konvention: stärkste Bindung positiv, oder `opts.anchor`, solange diese Bindung ≥ 25 % der stärksten erreicht (sonst `pinMissed`). `ref` = tatsächlicher Bezug, `strongest` = stärkste Bindung. **Wer zur Mode etwas anderes zeichnet (Pfeile, ausgelenkte Geometrie), muss `disp` mit `flip` multiplizieren** |
 | `modeSimilarity(ma, mb, opts)` | zwei Modes | Score in [0,1]: `wComp·cos + wFreq·gauss(Δν) + wSpec·δ_label`, Defaults `0.62 / 0.23 / 0.15`, `freqSigma = 130` |
@@ -643,6 +752,11 @@ Quelle; `_bandIdFor(logId, mode)` der einzige Lookup, den Anzeigeflächen benutz
   ±25 cm⁻¹ Reserve drauf. Welche Familien das sind, kommt aus `detectLigands`
   (`_stretchFamilies()`: jede Gruppe mit `size === 2`, die kein Metall ist, plus ihre
   μ-Form) — kein hartkodiertes „CO, CN", ein Nitrosylkomplex funktioniert genauso.
+  ⚠️ Das Etikett „ν(C-N)“ nennt die *Elemente*, nicht die Bindung: die Amin-C–N-Streckung
+  einer Azadithiolat-Brücke heißt genauso. Sie zog früher das Fenster auf ~1300 cm⁻¹ herunter
+  und bekam eine CN-Banden-ID. `_bandFamily(mode, a)` verlangt deshalb für eine
+  Ligandenfamilie, dass die am stärksten gestreckte Bindung der Mode (`bondPhases().strongest`)
+  **innerhalb** eines zweiatomigen Liganden liegt (`_isLigandStretch`).
   `bands.auto`/`delta.auto` (Default `true`) schalten das ab, sobald jemand eine Grenze
   eintippt; der `auto`-Knopf gibt es zurück. **Beide Fenster benutzen dieselbe
   Ableitung** — sonst zeigt der Trend Banden, die die Δ-Matrix nicht kennt.
@@ -654,8 +768,8 @@ Quelle; `_bandIdFor(logId, mode)` der einzige Lookup, den Anzeigeflächen benutz
   → `auto`; alles andere bleibt fixiert (`mergeWin` in `_applySession`).
 * **Ein Referenzlog pro Isomer**, Default das kleinste `jobInfo.scrfEps` (Gasphase = 1).
   Alle anderen Logs desselben Isomers werden **sternförmig** dagegen gematcht, nie
-  verkettet. Über Isomere hinweg wird nie gematcht — Isomere kommen aus dem
-  Metadaten-Tagging (`_metaFor().isomer`); ohne Isomer-Tag gibt es keine Band-IDs.
+  verkettet. Über Isomere hinweg wird nie gematcht — Isomere kommen aus `_metaFor().isomer`
+  (Hand > Dateiname > Strukturgruppe, s. „Serienvergleich“); ohne Isomer keine Band-IDs.
 * **`_assignFamily` maximiert nicht die Ähnlichkeitssumme.** Das ist der Punkt, an dem
   die naheliegende Implementierung scheitert: ein Lösungsmittelwechsel verschiebt eine
   Bandfamilie annähernd **starr**, und „größte Ähnlichkeit" heißt bei Gaussians weichem
@@ -728,7 +842,8 @@ mit identischen Parametern analysiert sein.
 
 ## 7. Stand des Repos
 
-Das eingecheckte `src/index.html` ist **v1.0.5** plus fünf Features:
+Das eingecheckte `src/index.html` ist **v1.1.0** (noch nicht veröffentlicht, Beispiele
+noch Platzhalter; Änderungen in `CHANGELOG.md`). Entstanden aus **v1.0.5** plus:
 Metadaten-/Grid-Ansicht (`meta`-State, `scrfKind` im Parser) und Resonanz-Analyse
 (`parseResonances`, `resonances`/`freqAnharmDepert` in `analyzeLog`,
 Compare→Resonanzen, Schraffur in der Δ-Matrix) und persistente Band-IDs
