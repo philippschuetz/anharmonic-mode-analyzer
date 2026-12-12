@@ -1,0 +1,19 @@
+{
+  "_note": "PLACEHOLDER. These logs are synthetic (normal modes from a small valence force field, tests/mkfix.py), not DFT calculations. Replace them with real Gaussian freq=anharm examples, shorten each with tools/trim-log.js and run tools/embed-demos.py.",
+  "demos": [
+    {
+      "id": "fe2-model",
+      "series": false,
+      "title": {"en": "Placeholder: Fe₂(CO)₄(CN)₂ model", "de": "Platzhalter: Fe₂(CO)₄(CN)₂-Modell"},
+      "desc": {"en": "Synthetic test molecule — normal modes from a simple force field, not a DFT calculation. Shows the four C–O stretches and the phase view.", "de": "Synthetisches Testmolekül — Normalmoden aus einem einfachen Kraftfeld, keine DFT-Rechnung. Zeigt die vier C–O-Streckschwingungen und die Phasenansicht."},
+      "files": ["Fe2-model_gas.log"]
+    },
+    {
+      "id": "fe2-model-series",
+      "series": true,
+      "title": {"en": "Placeholder: solvent series (gas, PCM, SMD)", "de": "Platzhalter: Lösungsmittelserie (Gas, PCM, SMD)"},
+      "desc": {"en": "The same synthetic molecule in gas phase and in water with PCM and SMD; switches on the series comparison.", "de": "Dasselbe synthetische Molekül in der Gasphase und in Wasser mit PCM und SMD; schaltet den Serienvergleich ein."},
+      "files": ["Fe2-model_gas.log", "Fe2-model_PCM_water.log", "Fe2-model_SMD_water.log"]
+    }
+  ]
+}
