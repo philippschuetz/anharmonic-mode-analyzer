@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use AMA in your work, please cite the version you used."
+title: "Anharmonic Mode Analyzer (AMA)"
+abstract: >-
+  Browser tool for Gaussian frequency calculations: normal-mode character and
+  phase, IR spectra, VPT2 anharmonicities, the anharmonicity matrix and predicted
+  2D-IR cross peaks, and comparisons across molecules and solvents. Runs entirely
+  in the browser.
+type: software
+authors:
+  - family-names: Calis
+    given-names: Timur
+    affiliation: "AG Horch, Freie Universität Berlin"
+version: 1.1.0
+repository-code: "https://github.com/philippschuetz/anharmonic-mode-analyzer"
+keywords:
+  - vibrational spectroscopy
+  - VPT2
+  - anharmonicity
+  - 2D-IR
+  - Gaussian
+  - normal modes

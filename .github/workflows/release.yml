@@ -1,0 +1,28 @@
+name: Attach the app to a release
+# Not a build: src/index.html is the finished app. On a version tag (v1.1.0 …) this copies
+# it unchanged under a versioned name and attaches it to a GitHub release, which is the file
+# people download (and which Zenodo archives, if the repository is linked there).
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy the app under its versioned name
+        run: cp src/index.html "AMA-${GITHUB_REF_NAME}.html"
+
+      - name: Create the release with the file attached
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "AMA-${GITHUB_REF_NAME}.html" \
+            --title "AMA ${GITHUB_REF_NAME}" \
+            --notes "Download AMA-${GITHUB_REF_NAME}.html and open it in a browser. See CHANGELOG.md for what changed."
